@@ -1,36 +1,9 @@
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const db = require("./db"); // Panggil koneksi Neon
 const app = express();
 const PORT = process.env.PORT || 3003;
-
-// Data Simulasi Vendor C (Complex/Nested)
-// Karakteristik: Nested details & pricing, harga terpisah
-const vendorCData = [
-  {
-    id: 501,
-    details: {
-      name: "Nasi Tempong",
-      category: "Food",
-    },
-    pricing: {
-      base_price: 20000,
-      tax: 2000,
-    },
-    stock: 50,
-  },
-  {
-    id: 502,
-    details: {
-      name: "Es Degan",
-      category: "Beverage",
-    },
-    pricing: {
-      base_price: 10000,
-      tax: 1000,
-    },
-    stock: 0,
-  },
-];
 
 // === MIDDLEWARE ===
 app.use(cors());
@@ -40,9 +13,36 @@ app.get("/status", (req, res) => {
   res.json({ ok: true, service: "vendor-c-api" });
 });
 
-// === Vendor C API Route ===
-app.get("/products/nested", (req, res) => {
-  res.json(vendorCData);
+// === Vendor C API Route: Mengambil data dari Neon dan me-NESTED-kannya kembali ===
+app.get("/products/nested", async (req, res, next) => {
+  try {
+    const sql = `
+      SELECT id, "details_name", "details_category", 
+             "pricing_base_price", "pricing_tax", stock 
+      FROM products_vendor_c 
+      ORDER BY id ASC
+    `;
+    const result = await db.query(sql);
+    
+    // Melakukan restrukturisasi (re-nesting) data dari format flat DB ke format Complex JSON (Nested Object)
+    const nestedData = result.rows.map(row => ({
+      id: row.id,
+      details: {
+        name: row.details_name,
+        category: row.details_category,
+      },
+      pricing: {
+        base_price: row.pricing_base_price,
+        tax: row.pricing_tax,
+      },
+      stock: row.stock,
+    }));
+    
+    res.json(nestedData); 
+  } catch (err) {
+    console.error("Error fetching data from Vendor C DB:", err.stack);
+    next(err);
+  }
 });
 
 // === FALLBACK & ERROR HANDLING ===
